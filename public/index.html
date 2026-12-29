@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Gemini 中转测试</title>
+  <style>
+    body{margin:0;background:#f6f7fb;color:#20242a;font-family:-apple-system,sans-serif}
+    main{width:min(92vw,760px);margin:30px auto;padding:22px;background:#fff;border-radius:18px}
+    h1{font-size:24px}.row{display:flex;gap:10px;flex-wrap:wrap}
+    button{border:0;border-radius:12px;background:#e85378;color:#fff;font-weight:700;padding:13px 18px}
+    button:disabled{opacity:.5}textarea{width:100%;height:180px;box-sizing:border-box;border:1px solid #ddd;border-radius:12px;padding:12px;margin-top:12px}
+    pre{white-space:pre-wrap;background:#f2f3f5;border-radius:12px;padding:14px;min-height:80px;overflow-wrap:anywhere}
+    .ok{color:#16803c}.bad{color:#c52e3e}
+  </style>
+</head>
+<body><main>
+  <h1>Gemini 免费 API 中转测试</h1>
+  <p>第一步确认 Netlify；第二步确认 Netlify 可以调用 Gemini。Key 只存在 Netlify 后台。</p>
+  <div class="row">
+    <button id="health">1. 测试 Netlify</button>
+    <button id="short">2. Gemini 回复 OK</button>
+    <button id="long">3. 长文本摘要测试</button>
+  </div>
+  <textarea id="prompt" placeholder="长文本测试会使用这里的内容"></textarea>
+  <pre id="result">等待测试…</pre>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const sample = (
+      '清晨，小镇下起了雨。林然带着旧伞来到车站，准备前往多年未归的故乡。' +
+      '他在候车室遇见多年未见的朋友周岚，两人谈起了学生时代的误会。' +
+      '列车晚点，他们决定先去附近的茶馆。周岚拿出当年没有交出的信，林然终于明白自己错怪了她。' +
+      '雨停后，列车到站，两人约定一起回乡处理老宅的事情。'
+    );
+    $('prompt').value = sample.repeat(14);
+    async function show(work) {
+      $('result').className = '';
+      $('result').textContent = '请求中，请稍等…';
+      try {
+        const data = await work();
+        $('result').className = data.ok ? 'ok' : 'bad';
+        $('result').textContent = JSON.stringify(data, null, 2);
+      } catch (e) {
+        $('result').className = 'bad';
+        $('result').textContent = String(e);
+      }
+    }
+    $('health').onclick = () => show(async () => {
+      const r = await fetch('/api/health', {cache:'no-store'});
+      return await r.json();
+    });
+    $('short').onclick = () => show(async () => {
+      const r = await fetch('/api/gemini', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({prompt:'这是一次连接测试。请只回复：OK',maxOutputTokens:32})
+      });
+      return await r.json();
+    });
+    $('long').onclick = () => show(async () => {
+      const r = await fetch('/api/gemini', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          prompt:'请用不超过100个中文字符概括下面的故事：\n\n'+$('prompt').value,
+          maxOutputTokens:256
+        })
+      });
+      return await r.json();
+    });
+  </script>
+</main></body>
+</html>
