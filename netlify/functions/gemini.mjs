@@ -76,6 +76,7 @@ export default async (request) => {
           ok: false,
           error: data?.error?.message || `Gemini HTTP ${upstream.status}`,
           status: upstream.status,
+          details: data?.error?.details || null,
           latencyMs: Date.now() - started,
         },
         502,
