@@ -47,22 +47,25 @@ export default async (request) => {
   const started = Date.now();
 
   try {
+    const generationBody = {
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.2,
+        maxOutputTokens: Math.min(
+          2048,
+          Math.max(32, Number(body.maxOutputTokens) || 512),
+        ),
+      },
+    };
+    if (body.useSearch !== false) {
+      generationBody.tools = [{ google_search: {} }];
+    }
     const upstream = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        tools: [{ google_search: {} }],
-        generationConfig: {
-          temperature: 0.2,
-          maxOutputTokens: Math.min(
-            2048,
-            Math.max(32, Number(body.maxOutputTokens) || 512),
-          ),
-        },
-      }),
+      body: JSON.stringify(generationBody),
       signal: AbortSignal.timeout(8000),
     });
     const data = await upstream.json();
