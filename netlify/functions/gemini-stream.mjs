@@ -1,0 +1,120 @@
+const jsonHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Content-Type": "application/json; charset=utf-8",
+};
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: jsonHeaders });
+}
+
+export default async (request) => {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: jsonHeaders });
+  }
+  if (request.method !== "POST") {
+    return json({ ok: false, error: "只支持 POST" }, 405);
+  }
+
+  const apiKey =
+    Netlify.env.get("GEMINI_API_KEY") || process.env.GEMINI_API_KEY || "";
+  if (!apiKey) {
+    return json({ ok: false, error: "Netlify 尚未设置 GEMINI_API_KEY" }, 500);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ ok: false, error: "请求不是有效 JSON" }, 400);
+  }
+
+  const prompt = String(body.prompt || "").trim();
+  const contents = Array.isArray(body.contents) ? body.contents : null;
+  if (!contents && !prompt) {
+    return json({ ok: false, error: "contents 或 prompt 不能为空" }, 400);
+  }
+
+  const requestedModel = String(body.model || "").trim();
+  const allowedModels = new Set([
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
+  ]);
+  const configuredModel =
+    Netlify.env.get("GEMINI_MODEL") ||
+    process.env.GEMINI_MODEL ||
+    "gemini-3.5-flash-lite";
+  const model = allowedModels.has(requestedModel) ? requestedModel : configuredModel;
+  const endpoint =
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+    encodeURIComponent(model) +
+    ":streamGenerateContent?alt=sse&key=" +
+    encodeURIComponent(apiKey);
+
+  const generationBody = {
+    contents: contents || [{ role: "user", parts: [{ text: prompt }] }],
+    generationConfig: {
+      temperature: 0.2,
+      maxOutputTokens: Math.min(
+        8192,
+        Math.max(32, Number(body.maxOutputTokens) || 512),
+      ),
+    },
+  };
+  if (body.useSearch !== false) {
+    generationBody.tools = [{ google_search: {} }];
+  }
+
+  try {
+    const upstream = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(generationBody),
+      signal: AbortSignal.timeout(120000),
+    });
+    if (!upstream.ok) {
+      let data = null;
+      try {
+        data = await upstream.json();
+      } catch {}
+      return json(
+        {
+          ok: false,
+          model,
+          error: data?.error?.message || `Gemini HTTP ${upstream.status}`,
+          status: upstream.status,
+          details: data?.error?.details || null,
+        },
+        upstream.status,
+      );
+    }
+    return new Response(upstream.body, {
+      status: 200,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+        "X-Gemini-Model": model,
+      },
+    });
+  } catch (error) {
+    return json(
+      {
+        ok: false,
+        model,
+        error:
+          error?.name === "TimeoutError"
+            ? "Gemini 流式请求超时"
+            : String(error?.message || error),
+      },
+      504,
+    );
+  }
+};
+
+export const config = {
+  path: "/api/gemini-stream",
+  maxDuration: 120,
+};
