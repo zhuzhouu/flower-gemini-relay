@@ -69,52 +69,78 @@ export default async (request) => {
     generationBody.tools = [{ google_search: {} }];
   }
 
-  try {
-    const upstream = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(generationBody),
-      signal: AbortSignal.timeout(120000),
-    });
-    if (!upstream.ok) {
-      let data = null;
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream({
+    async start(controller) {
+      const heartbeat = setInterval(() => {
+        controller.enqueue(encoder.encode(": keep-alive\n\n"));
+      }, 10000);
       try {
-        data = await upstream.json();
-      } catch {}
-      return json(
-        {
-          ok: false,
-          model,
-          error: data?.error?.message || `Gemini HTTP ${upstream.status}`,
-          status: upstream.status,
-          details: data?.error?.details || null,
-        },
-        upstream.status,
-      );
-    }
-    return new Response(upstream.body, {
-      status: 200,
-      headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        "X-Accel-Buffering": "no",
-        "X-Gemini-Model": model,
-      },
-    });
-  } catch (error) {
-    return json(
-      {
-        ok: false,
-        model,
-        error:
-          error?.name === "TimeoutError"
-            ? "Gemini 流式请求超时"
-            : String(error?.message || error),
-      },
-      504,
-    );
-  }
+        // 立刻发出心跳，避免 Netlify 在 3.8 生成首块前判定连接不活跃。
+        controller.enqueue(encoder.encode(": connected\n\n"));
+        const upstream = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(generationBody),
+          signal: AbortSignal.timeout(120000),
+        });
+        if (!upstream.ok) {
+          let data = null;
+          try {
+            data = await upstream.json();
+          } catch {}
+          controller.enqueue(
+            encoder.encode(
+              "event: error\ndata: " +
+                JSON.stringify({
+                  ok: false,
+                  model,
+                  error: data?.error?.message || `Gemini HTTP ${upstream.status}`,
+                  status: upstream.status,
+                  details: data?.error?.details || null,
+                }) +
+                "\n\n",
+            ),
+          );
+          return;
+        }
+        const reader = upstream.body.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          controller.enqueue(value);
+        }
+      } catch (error) {
+        controller.enqueue(
+          encoder.encode(
+            "event: error\ndata: " +
+              JSON.stringify({
+                ok: false,
+                model,
+                error:
+                  error?.name === "TimeoutError"
+                    ? "Gemini 流式请求超时"
+                    : String(error?.message || error),
+              }) +
+              "\n\n",
+          ),
+        );
+      } finally {
+        clearInterval(heartbeat);
+        controller.close();
+      }
+    },
+  });
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "X-Accel-Buffering": "no",
+      "X-Gemini-Model": model,
+    },
+  });
 };
 
 export const config = {
