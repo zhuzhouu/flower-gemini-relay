@@ -44,7 +44,7 @@ export default async (request) => {
   const configuredModel =
     Netlify.env.get("GEMINI_MODEL") ||
     process.env.GEMINI_MODEL ||
-    "gemini-3.8-flash";
+    "gemini-3.5-flash-lite";
   const model = allowedModels.has(requestedModel) ? requestedModel : configuredModel;
   const endpoint =
     "https://generativelanguage.googleapis.com/v1beta/models/" +
