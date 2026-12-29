@@ -31,7 +31,8 @@ export default async (request) => {
   }
 
   const prompt = String(body.prompt || "").trim();
-  if (!prompt) {
+  const contents = Array.isArray(body.contents) ? body.contents : null;
+  if (!contents && !prompt) {
     return json({ ok: false, error: "prompt 不能为空" }, 400);
   }
 
@@ -48,11 +49,11 @@ export default async (request) => {
 
   try {
     const generationBody = {
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      contents: contents || [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
         temperature: 0.2,
         maxOutputTokens: Math.min(
-          2048,
+          8192,
           Math.max(32, Number(body.maxOutputTokens) || 512),
         ),
       },
@@ -66,7 +67,7 @@ export default async (request) => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(generationBody),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(45000),
     });
     const data = await upstream.json();
     if (!upstream.ok) {
@@ -97,6 +98,7 @@ export default async (request) => {
       model,
       text,
       sources,
+      grounding,
       latencyMs: Date.now() - started,
       usage: data.usageMetadata || null,
     });
@@ -117,4 +119,5 @@ export default async (request) => {
 
 export const config = {
   path: "/api/gemini",
+  maxDuration: 60,
 };
