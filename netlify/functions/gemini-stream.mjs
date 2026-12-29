@@ -56,6 +56,9 @@ export default async (request) => {
     contents: contents || [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: {
       temperature: 0.2,
+      thinkingConfig: {
+        thinkingBudget: 0,
+      },
       maxOutputTokens: Math.min(
         8192,
         Math.max(32, Number(body.maxOutputTokens) || 512),
