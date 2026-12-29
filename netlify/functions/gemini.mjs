@@ -42,7 +42,8 @@ export default async (request) => {
   const endpoint =
     "https://generativelanguage.googleapis.com/v1beta/models/" +
     encodeURIComponent(model) +
-    ":generateContent";
+    ":generateContent?key=" +
+    encodeURIComponent(apiKey);
   const started = Date.now();
 
   try {
@@ -50,7 +51,6 @@ export default async (request) => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
       },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
