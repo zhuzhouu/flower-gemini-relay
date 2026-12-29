@@ -46,8 +46,9 @@ export default async (request) => {
     process.env.GEMINI_MODEL ||
     "gemini-3.5-flash-lite";
   const model = allowedModels.has(requestedModel) ? requestedModel : configuredModel;
+  const apiVersion = model === "gemini-3.8-flash" ? "v1" : "v1beta";
   const endpoint =
-    "https://generativelanguage.googleapis.com/v1beta/models/" +
+    "https://generativelanguage.googleapis.com/" + apiVersion + "/models/" +
     encodeURIComponent(model) +
     ":streamGenerateContent?alt=sse&key=" +
     encodeURIComponent(apiKey);
