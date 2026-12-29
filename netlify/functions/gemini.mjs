@@ -54,6 +54,7 @@ export default async (request) => {
       },
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: prompt }] }],
+        tools: [{ google_search: {} }],
         generationConfig: {
           temperature: 0.2,
           maxOutputTokens: Math.min(
@@ -80,10 +81,19 @@ export default async (request) => {
       data?.candidates?.[0]?.content?.parts
         ?.map((part) => part.text || "")
         .join("") || "";
+    const grounding = data?.candidates?.[0]?.groundingMetadata || null;
+    const sources = (grounding?.groundingChunks || [])
+      .map((chunk) => chunk?.web)
+      .filter((web) => web?.uri)
+      .map((web) => ({
+        title: web.title || web.domain || web.uri,
+        uri: web.uri,
+      }));
     return json({
       ok: true,
       model,
       text,
+      sources,
       latencyMs: Date.now() - started,
       usage: data.usageMetadata || null,
     });
