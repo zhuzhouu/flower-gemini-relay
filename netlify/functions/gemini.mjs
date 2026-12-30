@@ -1,3 +1,10 @@
+import {
+  geminiApiKeys,
+  missingKeysMessage,
+  readEnvironment,
+  shouldTryNextKey,
+} from "../lib/gemini-keys.mjs";
+
 const jsonHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "content-type",
@@ -17,10 +24,9 @@ export default async (request) => {
     return json({ ok: false, error: "只支持 POST" }, 405);
   }
 
-  const apiKey =
-    Netlify.env.get("GEMINI_API_KEY") || process.env.GEMINI_API_KEY || "";
-  if (!apiKey) {
-    return json({ ok: false, error: "Netlify 尚未设置 GEMINI_API_KEY" }, 500);
+  const apiKeys = geminiApiKeys();
+  if (apiKeys.length === 0) {
+    return json({ ok: false, error: missingKeysMessage() }, 500);
   }
 
   let body;
@@ -42,15 +48,8 @@ export default async (request) => {
     "gemini-3.5-flash-lite",
   ]);
   const configuredModel =
-    Netlify.env.get("GEMINI_MODEL") ||
-    process.env.GEMINI_MODEL ||
-    "gemini-3.5-flash-lite";
+    readEnvironment("GEMINI_MODEL") || "gemini-3.5-flash-lite";
   const model = allowedModels.has(requestedModel) ? requestedModel : configuredModel;
-  const endpoint =
-    "https://generativelanguage.googleapis.com/v1beta/models/" +
-    encodeURIComponent(model) +
-    ":generateContent?key=" +
-    encodeURIComponent(apiKey);
   const started = Date.now();
 
   try {
@@ -67,26 +66,40 @@ export default async (request) => {
     if (body.useSearch !== false) {
       generationBody.tools = [{ google_search: {} }];
     }
-    const upstream = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(generationBody),
-      signal: AbortSignal.timeout(45000),
-    });
-    const data = await upstream.json();
-    if (!upstream.ok) {
-      return json(
-        {
-          ok: false,
-          error: data?.error?.message || `Gemini HTTP ${upstream.status}`,
-          status: upstream.status,
-          details: data?.error?.details || null,
-          latencyMs: Date.now() - started,
+    let upstream = null;
+    let data = null;
+    for (let index = 0; index < apiKeys.length; index += 1) {
+      const endpoint =
+        "https://generativelanguage.googleapis.com/v1beta/models/" +
+        encodeURIComponent(model) +
+        ":generateContent?key=" +
+        encodeURIComponent(apiKeys[index]);
+      upstream = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
         },
-        502,
-      );
+        body: JSON.stringify(generationBody),
+        signal: AbortSignal.timeout(45000),
+      });
+      data = await upstream.json();
+      if (upstream.ok) break;
+
+      const errorMessage =
+        data?.error?.message || `Gemini HTTP ${upstream.status}`;
+      const hasNextKey = index + 1 < apiKeys.length;
+      if (!hasNextKey || !shouldTryNextKey(upstream.status, errorMessage)) {
+        return json(
+          {
+            ok: false,
+            error: errorMessage,
+            status: upstream.status,
+            details: data?.error?.details || null,
+            latencyMs: Date.now() - started,
+          },
+          502,
+        );
+      }
     }
     const text =
       data?.candidates?.[0]?.content?.parts
