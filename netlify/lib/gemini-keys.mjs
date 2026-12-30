@@ -1,7 +1,7 @@
 const API_KEY_ENV_NAMES = ["GEMINI_API_KEY", "GEMINI_API_KEY_2"];
 
 export const SIMPLIFIED_CHINESE_INSTRUCTION =
-  "请始终默认使用简体中文回答。只有用户明确要求使用其他语言时，才使用用户指定的语言。";
+  "请始终使用自然、规范的简体中文回答。即使用户只输入一个人名、短语或没有指定语言，也必须使用简体中文。除非用户明确要求使用其他语言，否则禁止使用日文假名、日语句式或繁体中文作答。";
 
 export function readEnvironment(name) {
   const netlifyValue =
