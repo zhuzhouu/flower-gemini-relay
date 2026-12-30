@@ -1,5 +1,8 @@
 const API_KEY_ENV_NAMES = ["GEMINI_API_KEY", "GEMINI_API_KEY_2"];
 
+export const SIMPLIFIED_CHINESE_INSTRUCTION =
+  "请始终默认使用简体中文回答。只有用户明确要求使用其他语言时，才使用用户指定的语言。";
+
 export function readEnvironment(name) {
   const netlifyValue =
     typeof Netlify !== "undefined" && Netlify.env

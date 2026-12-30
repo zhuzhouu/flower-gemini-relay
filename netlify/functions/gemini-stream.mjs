@@ -2,6 +2,7 @@ import {
   geminiApiKeys,
   missingKeysMessage,
   readEnvironment,
+  SIMPLIFIED_CHINESE_INSTRUCTION,
   shouldTryNextKey,
 } from "../lib/gemini-keys.mjs";
 
@@ -53,6 +54,9 @@ export default async (request) => {
   const apiVersion = model === "gemini-3.8-flash" ? "v1" : "v1beta";
 
   const generationBody = {
+    systemInstruction: {
+      parts: [{ text: SIMPLIFIED_CHINESE_INSTRUCTION }],
+    },
     contents: contents || [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: {
       temperature: 0.2,
